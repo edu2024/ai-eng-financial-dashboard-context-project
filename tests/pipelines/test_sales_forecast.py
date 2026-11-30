@@ -194,19 +194,35 @@ class TestCausalFeatures:
                 )
 
     def test_rolling_is_backward(self, synthetic_series):
-        """Rolling mean debe usar solo valores pasados, no futuros.
-        pandas .rolling(3).mean() en fila i usa revenue[i-2:i+1]."""
+        """Rolling mean debe usar solo valores pasados (con shift(1)).
+        Ahora rolling_mean_3 en fila i = media de revenue[i-4:i-1]."""
         fe = engineer_features(synthetic_series)
         fe_clean = fe.dropna().reset_index(drop=True)
 
         revenue = fe_clean["revenue_usd"].values
-        for i in range(3, len(fe_clean)):
-            # rolling(3) en fila i = media de revenue[i-2:i+1]
-            expected = np.mean(revenue[i - 2: i + 1])
+        for i in range(4, len(fe_clean)):
+            # shifted.rolling(3) en fila i = media de revenue[i-4:i-1]
+            expected = np.mean(revenue[i - 4: i - 1])
             actual = fe_clean.loc[i, "rolling_mean_3"]
             assert actual == pytest.approx(expected, rel=1e-2), (
                 f"rolling_mean_3 en fila {i} = {actual}, "
-                f"esperado media(i-2:i+1) = {expected}"
+                f"esperado media(i-4:i-1) = {expected}"
+            )
+
+    def test_rolling_no_contains_current(self, synthetic_series):
+        """Rolling con shift(1) NO debe incluir revenue[i]."""
+        fe = engineer_features(synthetic_series)
+        fe_clean = fe.dropna().reset_index(drop=True)
+
+        revenue = fe_clean["revenue_usd"].values
+        for i in range(4, min(20, len(fe_clean))):
+            # Si incluyera revenue[i], la media sería distinta
+            actual = fe_clean.loc[i, "rolling_mean_3"]
+            with_current = np.mean(revenue[i - 3: i + 1])  # i-3..i inclusive
+            without_current = np.mean(revenue[i - 4: i - 1])  # i-4..i-2
+            # Debe coincidir con without_current, no con with_current
+            assert actual == pytest.approx(without_current, rel=1e-2), (
+                f"rolling_mean_3 incluye revenue[i] en fila {i}"
             )
 
 

@@ -150,9 +150,8 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 
     Features:
     - Lags: t-1, t-2, t-12 (mes anterior, dos meses atrás, mismo mes año ant.)
-    - Rolling: media móvil 3m, 6m, 12m; desviación estándar 12m
+    - Rolling: media móvil 3m, 6m, 12m; desviación estándar 12m (con shift(1))
     - Calendario: mes, trimestre, codificación cíclica (sin, cos)
-    - Diferencia mes-a-mes (mom)
     - Ratio visits/revenue rezagado
 
     Returns
@@ -179,23 +178,19 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     # t-12: mismo mes del año anterior (captura estacionalidad anual)
     fdf["lag_12"] = fdf["revenue_usd"].shift(12)
 
-    # ── Rolling statistics (causales: window desliza hacia atrás) ──
-    fdf["rolling_mean_3"] = fdf["revenue_usd"].rolling(3, min_periods=1).mean()
-    fdf["rolling_mean_6"] = fdf["revenue_usd"].rolling(6, min_periods=1).mean()
-    fdf["rolling_mean_12"] = fdf["revenue_usd"].rolling(12, min_periods=1).mean()
-    fdf["rolling_std_12"] = fdf["revenue_usd"].rolling(12, min_periods=1).std()
-
-    # ── Diferencia mes-a-mes ──
-    fdf["diff_mom"] = fdf["revenue_usd"].diff()
+    # ── Rolling statistics (CAUSALES: con shift(1) para que la fila i
+    #    solo use revenue[i-4:i-1], revenue[i-7:i-1] y revenue[i-13:i-1]
+    #    sin incluir revenue[i]) ──
+    shifted = fdf["revenue_usd"].shift(1)
+    fdf["rolling_mean_3"] = shifted.rolling(3, min_periods=1).mean()
+    fdf["rolling_mean_6"] = shifted.rolling(6, min_periods=1).mean()
+    fdf["rolling_mean_12"] = shifted.rolling(12, min_periods=1).mean()
+    fdf["rolling_std_12"] = shifted.rolling(12, min_periods=1).std()
 
     # ── Visit ratio (rezagado 1 mes para evitar leak) ──
     fdf["visit_ratio"] = (
         fdf["visits_count"] / fdf["revenue_usd"]
     ).shift(1)
-
-    # ── Columnas adicionales del dataset original (sin region que es constante)
-    fdf["visits_count"] = fdf["visits_count"]
-    fdf["avg_revenue_per_visit_usd"] = df["avg_revenue_per_visit_usd"]
 
     return fdf
 
